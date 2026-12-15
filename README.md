@@ -77,7 +77,7 @@ not the total. The plain `/query` and `/agent` endpoints are unchanged.
 | Agent fast path on KB-answered questions | **2 generations → 1** |
 | Boot time (warmup moved off the startup path) | **12ms** |
 | Serving image vs. full install | **~2GB smaller** (no torch / sentence-transformers) |
-| Tests | **53** unit + **54** API assertions, network-free |
+| Tests | **61** unit + **54** API assertions, network-free |
 
 <sub>Sample size is 10 questions — enough to catch a regression, not enough to
 publish. Retrieval-level metrics (hit_rate@k, recall@k, MRR) run judge-free via

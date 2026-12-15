@@ -1,6 +1,8 @@
 # Secrets
 .env
 mlflow/.env
+api/.env
+
 # Data — sources and generated artefacts both stay out of git
 data/raw/*
 data/processed/*
@@ -11,7 +13,14 @@ data/processed/*
 evaluation/results/*
 !evaluation/results/.gitkeep
 
-# Logs
+# MLflow / DeepEval local state
+mlruns/
+mlflow.db
+mlflow/mlflow.db
+mlflow/mlartifacts/
+.deepeval/
+
+# Logs and scratch
 logs/
 outputs/
 
@@ -24,14 +33,5 @@ venv/
 .venv/
 *.egg-info/
 
-# MLflow (once you add it)
-mlruns/
-.env
-__pycache__/
-*.pyc
-logs/
-outputs/
-data/
-mlflow/mlflow.db
-mlflow/mlartifacts/
-
+# Editor
+.vscode/

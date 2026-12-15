@@ -304,7 +304,8 @@ def build_tools(config: Config = CONFIG) -> list:
         citations = "\n".join(f"  {format_source(meta)}" for meta in result["sources"])
         return f"{result['answer']}\n\nSources:\n{citations}"
 
-    db = SQLDatabase.from_uri(config.pg_uri)
+    # Read-only role (PG_SQL_USER) when set, and only the one table it may see.
+    db = SQLDatabase.from_uri(config.pg_sql_uri, include_tables=["query_history"])
     sql_agent = create_agent(
         model=llm,
         tools=SQLDatabaseToolkit(db=db, llm=llm).get_tools(),

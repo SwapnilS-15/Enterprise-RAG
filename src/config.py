@@ -120,6 +120,13 @@ class Config:
     # it before the container reaches anything that matters.
     pg_password: str = field(default_factory=lambda: os.environ.get("PG_PASSWORD", ""))
     pg_connect_timeout_seconds: int = 5
+    # Separate, SELECT-only login for the SQL agent. The agent runs LLM-written
+    # SQL, and "you are read-only" in a prompt is not a permission system — a
+    # prompt injection could still DROP TABLE as the main user. Create the role
+    # with scripts/create_readonly_role.sql. Blank falls back to PG_USER /
+    # PG_PASSWORD so existing setups keep working.
+    pg_sql_user: str = field(default_factory=lambda: os.environ.get("PG_SQL_USER", ""))
+    pg_sql_password: str = field(default_factory=lambda: os.environ.get("PG_SQL_PASSWORD", ""))
 
     # ---- Required settings ----------------------------------------------
     def missing_settings(self, *, need_postgres: bool = False) -> list[str]:
@@ -165,8 +172,20 @@ class Config:
     def pg_uri(self) -> str:
         """SQLAlchemy URI for the SQL agent — built from the same settings
         history.py connects with, so the two can never drift apart."""
+        return self._pg_uri(self.pg_user, self.pg_password)
+
+    @property
+    def pg_sql_uri(self) -> str:
+        """URI the SQL agent uses: the read-only role when configured."""
+        if self.pg_sql_user:
+            return self._pg_uri(self.pg_sql_user, self.pg_sql_password)
+        return self.pg_uri
+
+    def _pg_uri(self, user: str, password: str) -> str:
+        # quote_plus so a password containing @ : / doesn't break the URI
+        from urllib.parse import quote_plus
         return (
-            f"postgresql+psycopg2://{self.pg_user}:{self.pg_password}"
+            f"postgresql+psycopg2://{quote_plus(user)}:{quote_plus(password)}"
             f"@{self.pg_host}:{self.pg_port}/{self.pg_dbname}"
         )
 
