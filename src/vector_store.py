@@ -163,14 +163,16 @@ def fetch_all_existing_state(config: Config = CONFIG) -> dict[str, dict[str, dic
     return state
 
 
-def classify_chunks(chunks: list[dict], config: Config = CONFIG) -> dict[str, list[dict]]:
+def classify_chunks(chunks: list[dict], config: Config = CONFIG,
+                    existing_state: dict | None = None) -> dict[str, list[dict]]:
     """Split chunks into new / changed / stale_metadata / unchanged.
 
     `stale_metadata` catches points written before build_payload existed: the
     text and hash still match, so a pure hash check would call them unchanged
     forever and they would keep citing "[Unknown section, p.?]".
     """
-    existing_state = fetch_all_existing_state(config)
+    if existing_state is None:
+        existing_state = fetch_all_existing_state(config)
     buckets: dict[str, list[dict]] = {"new": [], "changed": [], "stale_metadata": [], "unchanged": []}
 
     for chunk in chunks:
@@ -187,6 +189,43 @@ def classify_chunks(chunks: list[dict], config: Config = CONFIG) -> dict[str, li
             buckets["unchanged"].append(chunk)
 
     return buckets
+
+
+def find_orphaned_chunks(chunks: list[dict], existing_state: dict) -> list[dict]:
+    """Chunks still in Qdrant that the current version of their document no
+    longer produces — e.g. a PDF that went from 50 chunks to 40 leaves 10 behind.
+
+    Deterministic IDs mean changed chunks overwrite themselves, but nothing ever
+    overwrites an ID that stopped existing, so without this the old text keeps
+    being retrieved next to the new.
+
+    Only documents present in this run are checked. A document that isn't in
+    `chunks` at all is left alone, so indexing a subset of files can never wipe
+    the others.
+    """
+    current: dict[str, set] = defaultdict(set)
+    for chunk in chunks:
+        current[chunk["document"]].add(chunk["chunk_id"])
+
+    orphans = []
+    for document, chunk_ids in current.items():
+        for stored_id in existing_state.get(document, {}):
+            if stored_id not in chunk_ids:
+                orphans.append({"document": document, "chunk_id": stored_id})
+    return orphans
+
+
+def delete_chunks(chunks: list[dict], config: Config = CONFIG) -> int:
+    """Delete points by their deterministic ID. Returns how many were removed."""
+    if not chunks:
+        return 0
+    ids = [point_id(c["document"], c["chunk_id"], config) for c in chunks]
+    get_client(config).delete(
+        collection_name=config.collection_name,
+        points_selector=models.PointIdsList(points=ids),
+    )
+    logger.info(f"Deleted {len(ids)} orphaned point(s) from '{config.collection_name}'.")
+    return len(ids)
 
 
 # --------------------------------------------------------------------------

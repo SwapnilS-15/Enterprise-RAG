@@ -23,7 +23,10 @@ from src.extraction import run_ingestion, save_documents
 from src.markdown import build_markdown
 from src.payload import build_payload
 from src.sections import build_structural_units
-from src.vector_store import classify_chunks, ensure_collection, ensure_payload_indexes, upload_chunks
+from src.vector_store import (
+    classify_chunks, delete_chunks, ensure_collection, ensure_payload_indexes,
+    fetch_all_existing_state, find_orphaned_chunks, upload_chunks,
+)
 
 
 def build_chunks() -> list[dict]:
@@ -79,16 +82,23 @@ def main() -> None:
     ensure_collection(force_recreate=args.force_recreate)
     ensure_payload_indexes()
 
-    buckets = classify_chunks(chunk_dicts)
+    # One scroll of the collection, shared by both decisions below.
+    existing_state = fetch_all_existing_state()
+    buckets = classify_chunks(chunk_dicts, existing_state=existing_state)
+    orphans = find_orphaned_chunks(chunk_dicts, existing_state)
     print()
     print(f"New (never seen):                 {len(buckets['new'])}")
     print(f"Changed (text differs):           {len(buckets['changed'])}")
     print(f"Stale metadata (no headings yet): {len(buckets['stale_metadata'])}")
     print(f"Unchanged (skip):                 {len(buckets['unchanged'])}")
+    print(f"Orphaned (no longer produced):    {len(orphans)}")
 
     to_embed = buckets["new"] + buckets["changed"] + buckets["stale_metadata"]
     uploaded = upload_chunks(to_embed)
-    print(f"\nDone. {uploaded} point(s) written to '{CONFIG.collection_name}'.")
+    # Delete AFTER uploading, so a re-indexed document is never briefly missing.
+    deleted = delete_chunks(orphans)
+    print(f"\nDone. {uploaded} point(s) written, {deleted} orphaned point(s) "
+          f"removed from '{CONFIG.collection_name}'.")
 
 
 if __name__ == "__main__":

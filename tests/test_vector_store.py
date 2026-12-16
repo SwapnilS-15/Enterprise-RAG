@@ -59,6 +59,22 @@ class TestClassifyChunks:
         assert all(v == [] for v in buckets.values())
 
 
+class TestFindOrphanedChunks:
+    def test_finds_chunks_a_shorter_document_no_longer_produces(self):
+        # a.pdf used to have c0, c1, c2; the new version only produces c0 and c1
+        orphans = vector_store.find_orphaned_chunks(
+            [chunk("a.pdf", "u0::c0", "x"), chunk("a.pdf", "u0::c1", "y")], EXISTING)
+        assert orphans == [{"document": "a.pdf", "chunk_id": "u0::c2"}]
+
+    def test_leaves_documents_not_in_this_run_alone(self):
+        # indexing only b.docx must never delete anything belonging to a.pdf
+        assert vector_store.find_orphaned_chunks([chunk("b.docx", "u1::c0", "z")], EXISTING) == []
+
+    def test_nothing_orphaned_when_every_chunk_is_still_produced(self):
+        current = [chunk("a.pdf", cid, "t") for cid in EXISTING["a.pdf"]]
+        assert vector_store.find_orphaned_chunks(current, EXISTING) == []
+
+
 class TestPointId:
     def test_is_deterministic(self):
         first = vector_store.point_id("a.pdf", "u0::c0")
